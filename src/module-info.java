@@ -5,6 +5,7 @@
  * 
  */
 module com.bancaapple {
+    requires java.base;
     // JavaFX modules
     requires javafx.controls;
     requires javafx.fxml;

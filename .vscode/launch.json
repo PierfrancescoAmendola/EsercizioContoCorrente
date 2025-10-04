@@ -1,0 +1,25 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Run Banca Apple (Terminal)",
+            "type": "node",
+            "request": "launch",
+            "runtimeExecutable": "bash",
+            "runtimeArgs": [
+                "-c",
+                "cd ${workspaceFolder} && mvn clean compile javafx:run"
+            ],
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Run Banca Apple (Java Direct)",
+            "type": "java",
+            "request": "launch",
+            "mainClass": "com.bancaapple.BancaAppleApplication",
+            "projectName": "sistema-bancario",
+            "vmArgs": "--add-modules javafx.controls,javafx.fxml"
+        }
+    ]
+}

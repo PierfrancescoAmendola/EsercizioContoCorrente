@@ -87,13 +87,17 @@ public class Transazione {
                 stato);
     }
     
-    private String getEmojiByTipo() {
-        switch (tipoTransazione) {
-            case VERSAMENTO: return "⬆️";
-            case PRELIEVO: return "⬇️";
-            case BONIFICO: return "💸";
-            case SPESA_CARTA: return "💳";
-            default: return "📝";
-        }
+    /**
+     * Metodo per ottenere l'emoji associato al tipo di transazione
+     * @return L'emoji corrispondente al tipo di transazione
+     */
+    public String getEmojiByTipo() {
+        return switch (tipoTransazione) {
+            case VERSAMENTO -> "⬆️";
+            case PRELIEVO -> "⬇️";
+            case BONIFICO -> "💸";
+            case SPESA_CARTA -> "💳";
+            default -> "📝";
+        };
     }
 }

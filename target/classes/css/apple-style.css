@@ -395,3 +395,36 @@
     -fx-text-fill: -fx-apple-white;
     -fx-border-color: #48484A;
 }
+
+/* === MENÙ LATERALE === */
+.side-menu {
+    -fx-background-color: -fx-apple-white;
+    -fx-background-radius: 0 16px 16px 0;
+    -fx-border-radius: 0 16px 16px 0;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.2), 12, 0, 2, 0);
+    -fx-max-height: 600px;
+    -fx-fit-to-height: false;
+}
+
+.menu-button {
+    -fx-background-color: transparent;
+    -fx-text-fill: -fx-apple-black;
+    -fx-font-family: "SF Pro Text", "Helvetica Neue", "Arial", sans-serif;
+    -fx-font-size: 16px;
+    -fx-font-weight: 500;
+    -fx-background-radius: 12px;
+    -fx-border-radius: 12px;
+    -fx-padding: 16px 20px;
+    -fx-cursor: hand;
+    -fx-alignment: center-left;
+    -fx-pref-width: 240px;
+}
+
+.menu-button:hover {
+    -fx-background-color: rgba(0, 122, 255, 0.1);
+    -fx-effect: dropshadow(gaussian, rgba(0, 122, 255, 0.1), 4, 0, 0, 0);
+}
+
+.menu-button:pressed {
+    -fx-background-color: rgba(0, 122, 255, 0.2);
+}

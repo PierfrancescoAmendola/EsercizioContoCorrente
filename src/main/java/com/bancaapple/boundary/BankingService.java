@@ -2,17 +2,21 @@ package com.bancaapple.boundary;
 
 import com.bancaapple.dao.PersonaDAO;
 import com.bancaapple.dao.ContoCorrenteDAO;
+import com.bancaapple.dao.TransazioneDAO;
 import com.bancaapple.dao.impl.PersonaDAOImpl;
 import com.bancaapple.dao.impl.ContoCorrenteDAOImpl;
+import com.bancaapple.dao.impl.TransazioneDAOImpl;
 import com.bancaapple.entity.Persona;
 import com.bancaapple.entity.ContoCorrente;
 import com.bancaapple.entity.ContoCorrenteConCarta;
+import com.bancaapple.entity.Transazione;
 import com.bancaapple.entity.User;
 import com.bancaapple.exception.DatabaseException;
 import com.bancaapple.exception.VersamentoErratoException;
 import com.bancaapple.exception.PrelievoErratoException;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
@@ -25,11 +29,13 @@ public class BankingService {
     
     private final PersonaDAO personaDAO;
     private final ContoCorrenteDAO contoDAO;
+    private final TransazioneDAO transazioneDAO;
     private final Random random;
     
     public BankingService() {
         this.personaDAO = new PersonaDAOImpl();
         this.contoDAO = new ContoCorrenteDAOImpl();
+        this.transazioneDAO = new TransazioneDAOImpl();
         this.random = new Random();
     }
     
@@ -80,7 +86,8 @@ public class BankingService {
     /**
      * Effettua un versamento su un conto corrente
      */
-    public void versamento(String iban, BigDecimal importo) throws DatabaseException, VersamentoErratoException {
+    public Transazione versamento(String iban, BigDecimal importo, String descrizione) 
+            throws DatabaseException, VersamentoErratoException {
         Optional<ContoCorrente> contoOpt = contoDAO.findByIban(iban);
         
         if (contoOpt.isEmpty()) {
@@ -99,14 +106,28 @@ public class BankingService {
         // Aggiorna nel database
         contoDAO.updateSaldo(conto.getId(), conto.getSaldo());
         
+        // Registra la transazione
+        Transazione transazione = new Transazione(conto.getId(), Transazione.TipoTransazione.VERSAMENTO, importo, descrizione);
+        Transazione savedTransazione = transazioneDAO.save(transazione);
+        
         System.out.printf("💰 Versamento di €%.2f completato su conto %s%n", 
                 importo.doubleValue(), iban);
+                
+        return savedTransazione;
+    }
+    
+    /**
+     * Metodo di compatibilità per il vecchio versamento
+     */
+    public void versamento(String iban, BigDecimal importo) throws DatabaseException, VersamentoErratoException {
+        versamento(iban, importo, "Versamento");
     }
     
     /**
      * Effettua un prelievo da un conto corrente
      */
-    public void prelievo(String iban, BigDecimal importo) throws DatabaseException, PrelievoErratoException {
+    public Transazione prelievo(String iban, BigDecimal importo, String descrizione) 
+            throws DatabaseException, PrelievoErratoException {
         Optional<ContoCorrente> contoOpt = contoDAO.findByIban(iban);
         
         if (contoOpt.isEmpty()) {
@@ -125,14 +146,27 @@ public class BankingService {
         // Aggiorna nel database
         contoDAO.updateSaldo(conto.getId(), conto.getSaldo());
         
+        // Registra la transazione
+        Transazione transazione = new Transazione(conto.getId(), Transazione.TipoTransazione.PRELIEVO, importo, descrizione);
+        Transazione savedTransazione = transazioneDAO.save(transazione);
+        
         System.out.printf("💸 Prelievo di €%.2f completato da conto %s%n", 
                 importo.doubleValue(), iban);
+                
+        return savedTransazione;
+    }
+    
+    /**
+     * Metodo di compatibilità per il vecchio prelievo
+     */
+    public void prelievo(String iban, BigDecimal importo) throws DatabaseException, PrelievoErratoException {
+        prelievo(iban, importo, "Prelievo");
     }
     
     /**
      * Effettua una spesa con carta (solo per ContoCorrenteConCarta)
      */
-    public void spesaCarta(String iban, BigDecimal importo) throws DatabaseException {
+    public Transazione spesaCarta(String iban, BigDecimal importo, String descrizione) throws DatabaseException {
         Optional<ContoCorrente> contoOpt = contoDAO.findByIban(iban);
         
         if (contoOpt.isEmpty()) {
@@ -165,8 +199,122 @@ public class BankingService {
         // Aggiorna nel database (dovremmo aggiornare anche il saldo mensile della carta)
         contoDAO.update(contoConCarta);
         
+        // Registra la transazione
+        Transazione transazione = new Transazione(conto.getId(), Transazione.TipoTransazione.SPESA_CARTA, importo, descrizione);
+        Transazione savedTransazione = transazioneDAO.save(transazione);
+        
         System.out.printf("💳 Spesa di €%.2f completata con carta su conto %s%n", 
                 importo.doubleValue(), iban);
+                
+        return savedTransazione;
+    }
+    
+    /**
+     * Metodo di compatibilità per la vecchia spesa con carta
+     */
+    public void spesaCarta(String iban, BigDecimal importo) throws DatabaseException {
+        spesaCarta(iban, importo, "Spesa con carta");
+    }
+    
+    /**
+     * Effettua un bonifico tra due conti
+     */
+    public Transazione bonifico(String ibanMittente, String ibanDestinatario, BigDecimal importo, String descrizione) 
+            throws DatabaseException, PrelievoErratoException, VersamentoErratoException {
+        // Verifica esistenza conto mittente
+        Optional<ContoCorrente> contoMittenteOpt = contoDAO.findByIban(ibanMittente);
+        if (contoMittenteOpt.isEmpty()) {
+            throw new DatabaseException("Conto mittente non trovato");
+        }
+        ContoCorrente contoMittente = contoMittenteOpt.get();
+        
+        // Verifica esistenza conto destinatario
+        Optional<ContoCorrente> contoDestinatarioOpt = contoDAO.findByIban(ibanDestinatario);
+        if (contoDestinatarioOpt.isEmpty()) {
+            throw new DatabaseException("Conto destinatario non trovato");
+        }
+        ContoCorrente contoDestinatario = contoDestinatarioOpt.get();
+        
+        // Verifica che entrambi i conti siano attivi
+        if (!contoMittente.isActive() || !contoDestinatario.isActive()) {
+            throw new DatabaseException("Uno o entrambi i conti non sono attivi");
+        }
+        
+        // Verifica che l'importo sia positivo
+        if (importo.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new DatabaseException("L'importo del bonifico deve essere positivo");
+        }
+        
+        // Verifica che il mittente abbia fondi sufficienti
+        if (contoMittente.getSaldo().compareTo(importo) < 0) {
+            throw new PrelievoErratoException("Saldo insufficiente per effettuare il bonifico");
+        }
+        
+        // Esegui il bonifico (sottrai dal mittente)
+        contoMittente.preleva(importo);
+        contoDAO.updateSaldo(contoMittente.getId(), contoMittente.getSaldo());
+        
+        // Aggiungi al destinatario
+        try {
+            contoDestinatario.versa(importo);
+            contoDAO.updateSaldo(contoDestinatario.getId(), contoDestinatario.getSaldo());
+        } catch (VersamentoErratoException e) {
+            // In caso di errore nel versamento, annulla l'operazione ripristinando il saldo del mittente
+            contoMittente.versa(importo);
+            contoDAO.updateSaldo(contoMittente.getId(), contoMittente.getSaldo());
+            throw new DatabaseException("Errore durante il bonifico: " + e.getMessage());
+        }
+        
+        // Registra la transazione
+        Transazione transazione = new Transazione(contoMittente.getId(), Transazione.TipoTransazione.BONIFICO, importo, descrizione);
+        transazione.setContoDestinatario(ibanDestinatario);
+        Transazione savedTransazione = transazioneDAO.save(transazione);
+        
+        System.out.printf("💸 Bonifico di €%.2f completato da %s a %s%n", 
+                importo.doubleValue(), ibanMittente, ibanDestinatario);
+                
+        return savedTransazione;
+    }
+    
+    /**
+     * Ottiene tutte le transazioni di un conto
+     */
+    public List<Transazione> getTransazioniConto(String iban) throws DatabaseException {
+        Optional<ContoCorrente> contoOpt = contoDAO.findByIban(iban);
+        if (contoOpt.isEmpty()) {
+            throw new DatabaseException("Conto corrente non trovato");
+        }
+        
+        ContoCorrente conto = contoOpt.get();
+        return transazioneDAO.findByContoId(conto.getId());
+    }
+    
+    /**
+     * Ottiene le transazioni di un conto filtrate per tipo
+     */
+    public List<Transazione> getTransazioniContoByTipo(String iban, Transazione.TipoTransazione tipo) 
+            throws DatabaseException {
+        Optional<ContoCorrente> contoOpt = contoDAO.findByIban(iban);
+        if (contoOpt.isEmpty()) {
+            throw new DatabaseException("Conto corrente non trovato");
+        }
+        
+        ContoCorrente conto = contoOpt.get();
+        return transazioneDAO.findByContoIdAndTipo(conto.getId(), tipo);
+    }
+    
+    /**
+     * Ottiene le transazioni di un conto in un periodo
+     */
+    public List<Transazione> getTransazioniContoByPeriodo(String iban, LocalDateTime inizio, LocalDateTime fine) 
+            throws DatabaseException {
+        Optional<ContoCorrente> contoOpt = contoDAO.findByIban(iban);
+        if (contoOpt.isEmpty()) {
+            throw new DatabaseException("Conto corrente non trovato");
+        }
+        
+        ContoCorrente conto = contoOpt.get();
+        return transazioneDAO.findByContoIdAndDataBetween(conto.getId(), inizio, fine);
     }
     
     /**
@@ -230,6 +378,23 @@ public class BankingService {
     }
     
     /**
+     * Aggiunge fondi al conto destinatario
+     * @throws VersamentoErratoException se ci sono problemi con il versamento
+     */
+    private void addFondsToDestination(String iban, BigDecimal importo) 
+            throws DatabaseException, VersamentoErratoException {
+        Optional<ContoCorrente> contoOpt = contoDAO.findByIban(iban);
+        
+        if (contoOpt.isEmpty()) {
+            throw new DatabaseException("Conto destinatario non trovato");
+        }
+        
+        ContoCorrente conto = contoOpt.get();
+        conto.versa(importo);
+        contoDAO.updateSaldo(conto.getId(), conto.getSaldo());
+    }
+    
+    /**
      * Genera un IBAN italiano casuale
      */
     private String generateIban() {
@@ -272,5 +437,12 @@ public class BankingService {
      */
     public List<ContoCorrente> getAllContiAttivi() throws DatabaseException {
         return contoDAO.findAllActive();
+    }
+    
+    /**
+     * Ottiene tutte le transazioni in un dato periodo
+     */
+    public List<Transazione> getTransazioniByPeriodo(LocalDateTime inizio, LocalDateTime fine) throws DatabaseException {
+        return transazioneDAO.findByDataBetween(inizio, fine);
     }
 }

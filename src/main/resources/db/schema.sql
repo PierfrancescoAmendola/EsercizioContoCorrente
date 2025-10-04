@@ -87,6 +87,38 @@ CREATE INDEX IF NOT EXISTS idx_transazioni_conto_data ON transazioni(conto_id, d
 CREATE INDEX IF NOT EXISTS idx_sessioni_token ON sessioni(session_token);
 CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
 
+-- Tabella Notifiche (per il sistema di notifiche)
+CREATE TABLE IF NOT EXISTS notifiche (
+    id SERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    titolo VARCHAR(100) NOT NULL,
+    messaggio VARCHAR(500) NOT NULL,
+    tipo VARCHAR(20) NOT NULL, -- TRANSAZIONE, BONIFICO, SICUREZZA, SISTEMA
+    data_creazione TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    letta BOOLEAN DEFAULT FALSE,
+    action_link VARCHAR(200),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- Indice per le notifiche
+CREATE INDEX IF NOT EXISTS idx_notifiche_user_letta ON notifiche(user_id, letta);
+CREATE INDEX IF NOT EXISTS idx_notifiche_data ON notifiche(data_creazione);
+
+-- Tabella Configurazioni (per le impostazioni utente)
+CREATE TABLE IF NOT EXISTS configurazioni (
+    id SERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    tema VARCHAR(20) DEFAULT 'LIGHT',
+    lingua VARCHAR(10) DEFAULT 'it_IT',
+    notifiche_email BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- Indice per le configurazioni
+CREATE INDEX IF NOT EXISTS idx_configurazioni_user ON configurazioni(user_id);
+
 -- Dati di esempio per testing
 INSERT INTO users (username, password_hash, email) VALUES 
 ('mario.rossi', '$2a$10$N.zmdr9k7uOCQb376NoUnuTJ8iAt6Z5EHsM7lbdxOoRaaOTy.3Rw6', 'mario.rossi@email.com'),

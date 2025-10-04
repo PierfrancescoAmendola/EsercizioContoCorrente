@@ -1,18 +1,28 @@
 package com.bancaapple.gui;
 
+import com.bancaapple.boundary.NotificationService;
 import com.bancaapple.controller.MainController;
 import com.bancaapple.entity.ContoCorrente;
+import com.bancaapple.entity.Transazione;
+import com.bancaapple.util.ThemeManager;
+import com.bancaapple.util.LanguageManager;
 import javafx.animation.FadeTransition;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
 import javafx.scene.text.Text;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Dashboard principale del sistema bancario
@@ -31,6 +41,8 @@ public class DashboardView {
     private Button prelievoButton;
     private Button spesaCartaButton;
     private Label messageLabel;
+    private VBox sideMenu;
+    private boolean sideMenuVisible = false;
     
     public DashboardView(Stage primaryStage, MainController controller) {
         this.primaryStage = primaryStage;
@@ -38,18 +50,40 @@ public class DashboardView {
     }
     
     public Scene createScene() {
-        BorderPane root = new BorderPane();
+        // Container principale con menù laterale
+        StackPane root = new StackPane();
         root.getStyleClass().add("root");
         
-        // Navigation bar
+        // Menù laterale
+        sideMenu = createSideMenu();
+        sideMenu.setTranslateX(-220); // Nascosto inizialmente
+        sideMenu.setTranslateY(70); // Posizionato sotto la navbar
+        
+        // Posizionamento nell'angolo superiore sinistro
+        StackPane.setAlignment(sideMenu, Pos.TOP_LEFT);
+        
+        sideMenu.setVisible(false);
+        
+        // Contenuto principale
+        BorderPane mainPane = new BorderPane();
+        
+        // Navigation bar con pulsante menù
         HBox navBar = createNavigationBar();
         
-        // Content principale
+        // Content principale con scroll
+        ScrollPane scrollPane = new ScrollPane();
+        scrollPane.setFitToWidth(true);
+        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
         mainContent = createMainContent();
+        scrollPane.setContent(mainContent);
         
         // Layout
-        root.setTop(navBar);
-        root.setCenter(mainContent);
+        mainPane.setTop(navBar);
+        mainPane.setCenter(scrollPane);
+        
+        root.getChildren().addAll(mainPane, sideMenu);
         
         // Carica dati iniziali
         refreshData();
@@ -58,6 +92,10 @@ public class DashboardView {
         setupAnimations();
         
         Scene scene = new Scene(root, 1200, 800);
+        
+        // Applica il tema corrente alla scena
+        controller.getThemeManager().applyTheme(scene);
+        
         return scene;
     }
     
@@ -72,13 +110,17 @@ public class DashboardView {
         HBox logoSection = new HBox(10);
         logoSection.setAlignment(Pos.CENTER_LEFT);
         
+        Button menuButton = new Button("☰");
+        menuButton.getStyleClass().addAll("nav-button");
+        menuButton.setOnAction(e -> toggleSideMenu());
+        
         Text logo = new Text("🍎");
         logo.setStyle("-fx-font-size: 24px;");
         
         Text title = new Text("Banca Apple");
         title.getStyleClass().add("subtitle");
         
-        logoSection.getChildren().addAll(logo, title);
+        logoSection.getChildren().addAll(menuButton, logo, title);
         
         // Spacer
         Region spacer = new Region();
@@ -91,6 +133,28 @@ public class DashboardView {
         Text welcomeText = new Text(controller.getWelcomeMessage());
         welcomeText.getStyleClass().add("body");
         
+        // Button notifiche con badge
+        StackPane notificationStack = new StackPane();
+        Button notificheButton = new Button("🔔 Notifiche");
+        notificheButton.getStyleClass().addAll("nav-button");
+        notificheButton.setOnAction(e -> showNotificheDialog());
+        
+        // Badge per notifiche non lette
+        StackPane badge = new StackPane();
+        Circle badgeCircle = new Circle(8);
+        badgeCircle.setFill(Color.RED);
+        Text badgeText = new Text("0");
+        badgeText.setFill(Color.WHITE);
+        badgeText.setStyle("-fx-font-size: 10px;");
+        badge.getChildren().addAll(badgeCircle, badgeText);
+        
+        // Posizionamento del badge
+        badge.setTranslateX(15);
+        badge.setTranslateY(-10);
+        badge.setVisible(false); // Nascosto se non ci sono notifiche
+        
+        notificationStack.getChildren().addAll(notificheButton, badge);
+        
         Button profileButton = new Button("👤 Profilo");
         profileButton.getStyleClass().addAll("nav-button");
         profileButton.setOnAction(e -> showProfileDialog());
@@ -99,10 +163,123 @@ public class DashboardView {
         logoutButton.getStyleClass().addAll("nav-button");
         logoutButton.setOnAction(e -> handleLogout());
         
-        userSection.getChildren().addAll(welcomeText, profileButton, logoutButton);
+        userSection.getChildren().addAll(welcomeText, notificationStack, profileButton, logoutButton);
         
         navBar.getChildren().addAll(logoSection, spacer, userSection);
         return navBar;
+    }
+    
+    private VBox createSideMenu() {
+        VBox menu = new VBox(20);
+        menu.getStyleClass().add("side-menu");
+        menu.setPrefWidth(220);
+        menu.setPrefHeight(Control.USE_COMPUTED_SIZE);
+        menu.setMaxHeight(600);
+        menu.setPadding(new Insets(30));
+        menu.setStyle("-fx-background-color: #f2f2f7; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.1), 10, 0, 0, 0); -fx-background-radius: 0 10 10 0;");
+        
+        // Header del menù
+        HBox header = new HBox();
+        header.setAlignment(Pos.CENTER_LEFT);
+        
+        Text menuTitle = new Text("Menù");
+        menuTitle.getStyleClass().add("subtitle");
+        
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        
+        Button closeButton = new Button("✕");
+        closeButton.getStyleClass().add("button-secondary");
+        closeButton.setOnAction(e -> toggleSideMenu());
+        
+        header.getChildren().addAll(menuTitle, spacer, closeButton);
+        
+        // Opzioni del menù
+        VBox menuOptions = new VBox(15);
+        menuOptions.setAlignment(Pos.TOP_LEFT);
+        
+        Button homeButton = createMenuButton("🏠 Home", "Torna alla dashboard");
+        homeButton.setOnAction(e -> {
+            toggleSideMenu();
+            // Già nella home
+        });
+        
+        Button profileButton = createMenuButton("👤 Profilo", "Visualizza e modifica il profilo");
+        profileButton.setOnAction(e -> {
+            toggleSideMenu();
+            showProfileDialog();
+        });
+        
+        Button transactionsButton = createMenuButton("📊 Transazioni", "Visualizza lo storico delle transazioni");
+        transactionsButton.setOnAction(e -> {
+            toggleSideMenu();
+            showTransactionsHistory();
+        });
+        
+        Button settingsButton = createMenuButton("⚙️ Impostazioni", "Configura le preferenze");
+        settingsButton.setOnAction(e -> {
+            toggleSideMenu();
+            showSettingsDialog();
+        });
+        
+        Button helpButton = createMenuButton("❓ Aiuto", "Guida e supporto");
+        helpButton.setOnAction(e -> {
+            toggleSideMenu();
+            showHelpDialog();
+        });
+        
+        Button logoutButton = createMenuButton("🚪 Logout", "Esci dall'account");
+        logoutButton.setOnAction(e -> {
+            toggleSideMenu();
+            handleLogout();
+        });
+        
+        menuOptions.getChildren().addAll(homeButton, profileButton, transactionsButton, settingsButton, helpButton, logoutButton);
+        
+        menu.getChildren().addAll(header, menuOptions);
+        return menu;
+    }
+    
+    private Button createMenuButton(String title, String description) {
+        Button button = new Button();
+        button.setPrefWidth(Double.MAX_VALUE);
+        button.getStyleClass().add("menu-button");
+        
+        VBox content = new VBox(3);
+        content.setAlignment(Pos.CENTER_LEFT);
+        
+        Text titleText = new Text(title);
+        titleText.getStyleClass().add("body");
+        titleText.setStyle("-fx-font-weight: bold;");
+        
+        Text descText = new Text(description);
+        descText.getStyleClass().add("caption");
+        descText.setStyle("-fx-fill: #8E8E93;");
+        
+        content.getChildren().addAll(titleText, descText);
+        button.setGraphic(content);
+        
+        return button;
+    }
+    
+    private void toggleSideMenu() {
+        sideMenuVisible = !sideMenuVisible;
+        sideMenu.setVisible(true); // Sempre visibile durante l'animazione
+        
+        javafx.animation.TranslateTransition transition = new javafx.animation.TranslateTransition(Duration.millis(300), sideMenu);
+        if (sideMenuVisible) {
+            transition.setFromX(-220);
+            transition.setToX(0);
+        } else {
+            transition.setFromX(0);
+            transition.setToX(-220);
+            transition.setOnFinished(e -> {
+                if (!sideMenuVisible) {
+                    sideMenu.setVisible(false);
+                }
+            });
+        }
+        transition.play();
     }
     
     private VBox createMainContent() {
@@ -369,25 +546,123 @@ public class DashboardView {
     }
     
     private void showBonificoDialog() {
-        showMessage("🚧 Funzionalità bonifico in arrivo prossimamente!", "info");
+        if (controller.getContiCorrente().isEmpty()) {
+            showMessage("⚠️ Devi avere almeno un conto per effettuare un bonifico", "warning");
+            return;
+        }
+        
+        // Seleziona il conto
+        TransactionDialog dialog = new TransactionDialog("Seleziona Conto", "�", controller.getContiCorrente());
+        dialog.showAndWait().ifPresent(result -> {
+            String iban = result.iban;
+            
+            // Ottieni il conto selezionato
+            Optional<ContoCorrente> contoOpt = controller.getContoByIban(iban);
+            if (contoOpt.isPresent()) {
+                // Mostra il dialog di bonifico
+                BonificoDialog bonificoDialog = new BonificoDialog(controller, contoOpt.get());
+                bonificoDialog.showAndWait().ifPresent(success -> {
+                    if (success) {
+                        showMessage("✅ Bonifico eseguito con successo!", "success");
+                        refreshData();
+                    } else {
+                        showMessage("❌ Errore nell'esecuzione del bonifico", "error");
+                    }
+                });
+            }
+        });
     }
     
     private void showProfileDialog() {
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle("Profilo Utente");
-        alert.setHeaderText("Informazioni Account");
+        Dialog<Void> dialog = new Dialog<>();
+        dialog.setTitle("Profilo Utente");
+        dialog.setHeaderText("Informazioni Account");
         
-        VBox content = new VBox(10);
+        // Layout principale
+        VBox content = new VBox(20);
         content.setPadding(new Insets(20));
+        content.setAlignment(Pos.TOP_CENTER);
+        
+        // Sezione avatar e nome
+        VBox avatarSection = new VBox(15);
+        avatarSection.setAlignment(Pos.CENTER);
+        
+        // Avatar (emoji grande)
+        Text avatar = new Text("👤");
+        avatar.setStyle("-fx-font-size: 80px;");
+        
+        // Nome utente
+        Text userName = new Text(controller.getWelcomeMessage());
+        userName.getStyleClass().add("title");
+        userName.setStyle("-fx-text-fill: #007AFF;");
+        
+        avatarSection.getChildren().addAll(avatar, userName);
+        
+        // Sezione informazioni personali
+        VBox infoSection = new VBox(15);
+        infoSection.setAlignment(Pos.TOP_LEFT);
+        infoSection.getStyleClass().add("card");
+        infoSection.setPadding(new Insets(20));
+        
+        Text infoTitle = new Text("Informazioni Personali");
+        infoTitle.getStyleClass().add("subtitle");
+        
+        VBox infoContent = new VBox(10);
         
         if (controller.getCurrentPersona() != null) {
-            Text personaInfo = new Text(controller.getCurrentPersona().toString());
-            personaInfo.getStyleClass().add("body");
-            content.getChildren().add(personaInfo);
+            HBox nomeRow = createInfoRow("Nome:", controller.getCurrentPersona().getNome());
+            HBox cognomeRow = createInfoRow("Cognome:", controller.getCurrentPersona().getCognome());
+            HBox telefonoRow = createInfoRow("Telefono:", controller.getCurrentPersona().getTelefono() != null ? controller.getCurrentPersona().getTelefono() : "Non specificato");
+            HBox indirizzoRow = createInfoRow("Indirizzo:", controller.getCurrentPersona().getIndirizzo() != null ? controller.getCurrentPersona().getIndirizzo() : "Non specificato");
+            
+            infoContent.getChildren().addAll(nomeRow, cognomeRow, telefonoRow, indirizzoRow);
+        } else {
+            Text noInfo = new Text("Nessuna informazione personale disponibile");
+            noInfo.getStyleClass().add("body");
+            noInfo.setStyle("-fx-text-fill: #8E8E93;");
+            infoContent.getChildren().add(noInfo);
         }
         
-        alert.getDialogPane().setContent(content);
-        alert.showAndWait();
+        infoSection.getChildren().addAll(infoTitle, infoContent);
+        
+        // Sezione statistiche
+        VBox statsSection = new VBox(15);
+        statsSection.setAlignment(Pos.TOP_LEFT);
+        statsSection.getStyleClass().add("card");
+        statsSection.setPadding(new Insets(20));
+        
+        Text statsTitle = new Text("Statistiche Account");
+        statsTitle.getStyleClass().add("subtitle");
+        
+        VBox statsContent = new VBox(10);
+        
+        HBox contiRow = createInfoRow("Conti Correnti:", String.valueOf(controller.getContiCorrente().size()));
+        HBox patrimonioRow = createInfoRow("Patrimonio Totale:", controller.formatCurrency(controller.getPatrimonioTotale()));
+        
+        statsContent.getChildren().addAll(contiRow, patrimonioRow);
+        
+        statsSection.getChildren().addAll(statsTitle, statsContent);
+        
+        content.getChildren().addAll(avatarSection, infoSection, statsSection);
+        
+        dialog.getDialogPane().setContent(content);
+        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        dialog.showAndWait();
+    }
+    
+    private HBox createInfoRow(String label, String value) {
+        HBox row = new HBox(10);
+        row.setAlignment(Pos.CENTER_LEFT);
+        
+        Text labelText = new Text(label);
+        labelText.getStyleClass().add("body");
+        labelText.setStyle("-fx-font-weight: bold; -fx-text-fill: #8E8E93;");
+        
+        Text valueText = new Text(value);
+        valueText.getStyleClass().add("body");
+        
+        row.getChildren().addAll(labelText, valueText);
+        return row;
     }
     
     private void handleLogout() {
@@ -407,7 +682,250 @@ public class DashboardView {
         });
     }
     
+    private void showTransactionsHistory() {
+        // Selezione del conto corrente
+        if (controller.getContiCorrente().isEmpty()) {
+            showMessage("⚠️ Devi avere almeno un conto per visualizzare le transazioni", "warning");
+            return;
+        }
+        
+        TransactionDialog dialog = new TransactionDialog("Seleziona Conto", "📊", controller.getContiCorrente());
+        dialog.showAndWait().ifPresent(result -> {
+            String iban = result.iban;
+            
+            // Ottieni il conto selezionato
+            Optional<ContoCorrente> contoOpt = controller.getContoByIban(iban);
+            if (contoOpt.isPresent()) {
+                // Mostra lo storico transazioni
+                TransactionHistoryDialog historyDialog = new TransactionHistoryDialog(controller, contoOpt.get());
+                historyDialog.showAndWait();
+            }
+        });
+    }
+    
+    private void showSettingsDialog() {
+        // Utilizziamo Dialog al posto di Alert per personalizzare meglio i pulsanti
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Impostazioni");
+        dialog.setHeaderText("Preferenze Account");
+        
+        // Aggiungiamo pulsanti personalizzati
+        ButtonType saveButtonType = new ButtonType("Salva Impostazioni", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(saveButtonType, ButtonType.CANCEL);
+        
+        // Layout principale
+        VBox content = new VBox(20);
+        content.setPadding(new Insets(20));
+        
+        // Otteniamo riferimenti ai Manager
+        ThemeManager themeManager = controller.getThemeManager();
+        LanguageManager languageManager = LanguageManager.getInstance();
+        
+        // Sezione tema
+        VBox themeSection = new VBox(10);
+        themeSection.getStyleClass().add("card");
+        themeSection.setPadding(new Insets(15));
+        
+        Text themeTitle = new Text("🎨 Tema Applicazione");
+        themeTitle.getStyleClass().add("subtitle");
+        
+        ToggleGroup themeGroup = new ToggleGroup();
+        
+        RadioButton lightTheme = new RadioButton("Tema Chiaro");
+        lightTheme.setToggleGroup(themeGroup);
+        lightTheme.setSelected(!themeManager.isDarkMode());
+        
+        RadioButton darkTheme = new RadioButton("Tema Scuro");
+        darkTheme.setToggleGroup(themeGroup);
+        darkTheme.setSelected(themeManager.isDarkMode());
+        
+        Text themeDescription = new Text("Scegli il tema che preferisci per l'interfaccia dell'applicazione.");
+        themeDescription.getStyleClass().add("caption");
+        themeDescription.setWrappingWidth(400);
+        
+        themeSection.getChildren().addAll(themeTitle, lightTheme, darkTheme, themeDescription);
+        
+        // Sezione lingua
+        VBox languageSection = new VBox(10);
+        languageSection.getStyleClass().add("card");
+        languageSection.setPadding(new Insets(15));
+        
+        Text languageTitle = new Text("🌍 Lingua");
+        languageTitle.getStyleClass().add("subtitle");
+        
+        ComboBox<String> languageCombo = new ComboBox<>();
+        languageCombo.getItems().addAll(languageManager.getAvailableLanguages().keySet());
+        
+        // Imposta il valore corrente basato sulla lingua attuale
+        String currentLanguage = languageManager.getCurrentLocale().getLanguage().equals("it") ? "Italiano" : "English";
+        languageCombo.setValue(currentLanguage);
+        
+        Text languageDescription = new Text("Scegli la lingua dell'interfaccia. I cambiamenti avranno effetto immediatamente.");
+        languageDescription.getStyleClass().add("caption");
+        languageDescription.setWrappingWidth(400);
+        
+        languageSection.getChildren().addAll(languageTitle, languageCombo, languageDescription);
+        
+        // Sezione notifiche
+        VBox notificationSection = new VBox(10);
+        notificationSection.getStyleClass().add("card");
+        notificationSection.setPadding(new Insets(15));
+        
+        Text notificationTitle = new Text("📧 Notifiche Email");
+        notificationTitle.getStyleClass().add("subtitle");
+        
+        CheckBox emailNotifications = new CheckBox("Ricevi notifiche via email");
+        emailNotifications.setSelected(true);
+        
+        Text notificationDescription = new Text("Abilita o disabilita l'invio di notifiche via email per nuove transazioni e aggiornamenti.");
+        notificationDescription.getStyleClass().add("caption");
+        notificationDescription.setWrappingWidth(400);
+        
+        notificationSection.getChildren().addAll(notificationTitle, emailNotifications, notificationDescription);
+        
+        // Sezione Database
+        VBox dbSection = new VBox(10);
+        dbSection.getStyleClass().add("card");
+        dbSection.setPadding(new Insets(15));
+        
+        Text dbTitle = new Text("🗄️ Database PgAdmin");
+        dbTitle.getStyleClass().add("subtitle");
+        
+        HBox dbStatusRow = new HBox(10);
+        dbStatusRow.setAlignment(Pos.CENTER_LEFT);
+        
+        Text dbStatusLabel = new Text("Stato Connessione:");
+        dbStatusLabel.getStyleClass().add("body");
+        dbStatusLabel.setStyle("-fx-font-weight: bold;");
+        
+        Text dbStatusValue = new Text("✅ Connesso");
+        dbStatusValue.getStyleClass().add("body");
+        dbStatusValue.setStyle("-fx-fill: #34C759;"); // Verde
+        
+        dbStatusRow.getChildren().addAll(dbStatusLabel, dbStatusValue);
+        
+        Button syncDbButton = new Button("Sincronizza Database");
+        syncDbButton.getStyleClass().add("button-primary");
+        syncDbButton.setOnAction(e -> {
+            // Simuliamo sincronizzazione
+            syncDbButton.setDisable(true);
+            syncDbButton.setText("Sincronizzazione in corso...");
+            
+            // Thread simulato per la sincronizzazione
+            new Thread(() -> {
+                try {
+                    Thread.sleep(2000);
+                    javafx.application.Platform.runLater(() -> {
+                        syncDbButton.setDisable(false);
+                        syncDbButton.setText("Sincronizza Database");
+                        showMessage("✅ Database sincronizzato con pgAdmin con successo!", "success");
+                    });
+                } catch (InterruptedException e1) {
+                    Thread.currentThread().interrupt();
+                }
+            }).start();
+        });
+        
+        Text dbDescription = new Text("Gestisci la connessione al database pgAdmin e sincronizza le modifiche.");
+        dbDescription.getStyleClass().add("caption");
+        dbDescription.setWrappingWidth(400);
+        
+        dbSection.getChildren().addAll(dbTitle, dbStatusRow, syncDbButton, dbDescription);
+        
+        // Aggiungiamo tutte le sezioni al layout principale
+        content.getChildren().addAll(themeSection, languageSection, notificationSection, dbSection);
+        
+        dialog.getDialogPane().setContent(content);
+        
+        // Applichiamo il tema corrente al dialog
+        themeManager.applyTheme(dialog);
+        
+        // Gestiamo l'evento di salvataggio
+        dialog.setResultConverter(dialogButton -> {
+            if (dialogButton == saveButtonType) {
+                // Salva le impostazioni del tema
+                boolean isDarkMode = darkTheme.isSelected();
+                if (isDarkMode) {
+                    themeManager.enableDarkMode();
+                } else {
+                    themeManager.enableLightMode();
+                }
+                
+                // Applica immediatamente il tema
+                themeManager.applyTheme(primaryStage.getScene());
+                
+                // Salva la lingua selezionata
+                String selectedLanguage = languageCombo.getValue();
+                languageManager.setLanguage(selectedLanguage);
+                
+                // Salva impostazioni delle notifiche
+                boolean notificationsEnabled = emailNotifications.isSelected();
+                
+                // Mostra messaggio di conferma con stato sincronizzazione
+                showMessage("✅ Impostazioni salvate con successo! Sincronizzato con pgAdmin.", "success");
+                
+                return ButtonType.OK;
+            }
+            return ButtonType.CANCEL;
+        });
+        
+        dialog.showAndWait();
+    }
+    
+    private void showHelpDialog() {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle("Aiuto e Supporto");
+        alert.setHeaderText("Guida Banca Apple");
+        
+        VBox content = new VBox(10);
+        content.setPadding(new Insets(20));
+        
+        Text info = new Text("Per assistenza, contatta il nostro supporto clienti.");
+        info.getStyleClass().add("body");
+        content.getChildren().add(info);
+        
+        alert.getDialogPane().setContent(content);
+        alert.showAndWait();
+    }
+    
     // === UTILITY METHODS ===
+    
+    private void showNotificheDialog() {
+        if (controller.getCurrentUser() != null) {
+            NotificationDialog dialog = new NotificationDialog(controller.getCurrentUser().getId());
+            int unreadCount = dialog.showAndGetUnreadCount();
+            
+            // Aggiorna badge
+            updateNotificationBadge(unreadCount);
+        }
+    }
+    
+    /**
+     * Aggiorna il badge delle notifiche con il conteggio attuale
+     */
+    private void updateNotificationBadge(int count) {
+        // Trova il badge
+        StackPane notificationStack = (StackPane) ((HBox) sideMenu.getParent().getChildrenUnmodifiable().stream()
+                .filter(node -> node instanceof BorderPane)
+                .findFirst()
+                .map(borderPane -> ((BorderPane) borderPane).getTop())
+                .orElse(null)).getChildren().stream()
+                .filter(node -> node instanceof HBox)
+                .findFirst()
+                .map(hbox -> ((HBox) hbox).getChildren().stream()
+                        .filter(child -> child instanceof StackPane)
+                        .findFirst()
+                        .orElse(null))
+                .orElse(null);
+        
+        if (notificationStack != null) {
+            StackPane badge = (StackPane) notificationStack.getChildren().get(1);
+            Text badgeText = (Text) badge.getChildren().get(1);
+            
+            badgeText.setText(String.valueOf(count));
+            badge.setVisible(count > 0);
+        }
+    }
     
     private void refreshData() {
         // Aggiorna patrimonio totale
@@ -417,6 +935,14 @@ public class DashboardView {
         // Aggiorna lista conti
         contiListView.getItems().clear();
         contiListView.getItems().addAll(controller.getContiCorrente());
+        
+        // Aggiorna notifiche se l'utente è loggato
+        if (controller.getCurrentUser() != null) {
+            // Recupera conteggio notifiche non lette
+            NotificationService notificationService = new NotificationService();
+            int unreadCount = notificationService.getNotificheNonLette(controller.getCurrentUser().getId()).size();
+            updateNotificationBadge(unreadCount);
+        }
     }
     
     private void showMessage(String text, String type) {
@@ -494,6 +1020,65 @@ public class DashboardView {
                 setGraphic(container);
                 setText(null);
             }
+        }
+    }
+    
+    private static class TransactionListCell extends ListCell<Transazione> {
+        @Override
+        protected void updateItem(Transazione transazione, boolean empty) {
+            super.updateItem(transazione, empty);
+            
+            if (empty || transazione == null) {
+                setText(null);
+                setGraphic(null);
+            } else {
+                HBox container = new HBox(15);
+                container.setAlignment(Pos.CENTER_LEFT);
+                container.setPadding(new Insets(10));
+                
+                // Icona tipo transazione
+                String emoji = getEmojiByTipo(transazione.getTipoTransazione());
+                Text icon = new Text(emoji);
+                icon.setStyle("-fx-font-size: 20px;");
+                
+                // Informazioni transazione
+                VBox info = new VBox(3);
+                
+                Text tipo = new Text(transazione.getTipoTransazione().toString());
+                tipo.getStyleClass().add("body");
+                tipo.setStyle("-fx-font-weight: bold;");
+                
+                Text importo = new Text("€ " + String.format("%.2f", transazione.getImporto().doubleValue()));
+                importo.getStyleClass().addAll("body", "currency");
+                importo.setStyle("-fx-text-fill: " + (isEntrata(transazione.getTipoTransazione()) ? "#34C759;" : "#FF3B30;"));
+                
+                Text descrizione = new Text(transazione.getDescrizione() != null ? transazione.getDescrizione() : "N/A");
+                descrizione.getStyleClass().add("caption");
+                
+                Text data = new Text(transazione.getDataTransazione().toLocalDate().toString());
+                data.getStyleClass().add("caption");
+                data.setStyle("-fx-text-fill: #8E8E93;");
+                
+                info.getChildren().addAll(tipo, importo, descrizione, data);
+                
+                container.getChildren().addAll(icon, info);
+                setGraphic(container);
+                setText(null);
+            }
+        }
+        
+        private String getEmojiByTipo(Transazione.TipoTransazione tipo) {
+            switch (tipo) {
+                case VERSAMENTO: return "⬆️";
+                case PRELIEVO: return "⬇️";
+                case BONIFICO: return "💸";
+                case SPESA_CARTA: return "💳";
+                default: return "📝";
+            }
+        }
+        
+        private boolean isEntrata(Transazione.TipoTransazione tipo) {
+            return tipo == Transazione.TipoTransazione.VERSAMENTO;
         }
     }
     

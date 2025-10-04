@@ -6,6 +6,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.*;
 import javafx.scene.text.Text;
 import javafx.stage.Stage;
@@ -46,9 +47,23 @@ public class LoginView {
         // Footer con informazioni
         VBox footer = createFooter();
         
+        // ScrollPane senza barre di scroll
+        ScrollPane scrollPane = new ScrollPane();
+        scrollPane.setFitToWidth(true);
+        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
+        
+        // Contenitore interno con dimensioni ottimizzate per evitare scrolling
+        VBox contentContainer = new VBox(20);
+        contentContainer.setAlignment(Pos.CENTER);
+        contentContainer.setPadding(new Insets(10));
+        contentContainer.getChildren().add(loginForm);
+        scrollPane.setContent(contentContainer);
+        
         // Layout
         root.setTop(header);
-        root.setCenter(loginForm);
+        root.setCenter(scrollPane);
         root.setBottom(footer);
         
         // Animazione di entrata
@@ -59,9 +74,9 @@ public class LoginView {
     }
     
     private VBox createHeader() {
-        VBox header = new VBox(20);
+        VBox header = new VBox(15);
         header.setAlignment(Pos.CENTER);
-        header.setPadding(new Insets(40, 0, 20, 0));
+        header.setPadding(new Insets(30, 0, 15, 0));
         
         // Logo/Icona (emoji come placeholder)
         Text logo = new Text("🍎");
@@ -81,10 +96,10 @@ public class LoginView {
     }
     
     private VBox createLoginForm() {
-        VBox form = new VBox(20);
+        VBox form = new VBox(15);
         form.setAlignment(Pos.CENTER);
         form.setMaxWidth(400);
-        form.setPadding(new Insets(40));
+        form.setPadding(new Insets(30));
         form.getStyleClass().add("card");
         
         // Titolo del form

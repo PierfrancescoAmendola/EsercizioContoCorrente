@@ -2,15 +2,21 @@ package com.bancaapple.controller;
 
 import com.bancaapple.boundary.AuthenticationService;
 import com.bancaapple.boundary.BankingService;
+import com.bancaapple.boundary.NotificationService;
 import com.bancaapple.entity.User;
 import com.bancaapple.entity.Persona;
 import com.bancaapple.entity.ContoCorrente;
+import com.bancaapple.entity.Notifica;
+import com.bancaapple.entity.Transazione;
 import com.bancaapple.exception.AutenticazioneException;
 import com.bancaapple.exception.DatabaseException;
 import com.bancaapple.exception.VersamentoErratoException;
 import com.bancaapple.exception.PrelievoErratoException;
+import com.bancaapple.util.ThemeManager;
+import com.bancaapple.util.LanguageManager;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,12 +28,18 @@ public class MainController {
     
     private final AuthenticationService authService;
     private final BankingService bankingService;
+    private final NotificationService notificationService;
+    private final ThemeManager themeManager;
+    private final LanguageManager languageManager;
     private User currentUser;
     private Persona currentPersona;
     
     public MainController() {
         this.authService = new AuthenticationService();
         this.bankingService = new BankingService();
+        this.notificationService = new NotificationService();
+        this.themeManager = ThemeManager.getInstance();
+        this.languageManager = LanguageManager.getInstance();
     }
     
     // === METODI DI AUTENTICAZIONE ===
@@ -145,11 +157,28 @@ public class MainController {
      * Effettua un versamento
      */
     public boolean versamento(String iban, double importo) {
+        return versamento(iban, importo, "Versamento");
+    }
+    
+    /**
+     * Effettua un versamento con descrizione
+     */
+    public boolean versamento(String iban, double importo, String descrizione) {
         try {
-            bankingService.versamento(iban, BigDecimal.valueOf(importo));
+            bankingService.versamento(iban, BigDecimal.valueOf(importo), descrizione);
             
             // Aggiorna i dati locali
             refreshContiData();
+            
+            // Crea notifica per l'utente
+            if (currentUser != null) {
+                notificationService.notificaTransazione(
+                    currentUser.getId(),
+                    descrizione,
+                    importo
+                );
+            }
+            
             return true;
             
         } catch (DatabaseException | VersamentoErratoException e) {
@@ -162,11 +191,28 @@ public class MainController {
      * Effettua un prelievo
      */
     public boolean prelievo(String iban, double importo) {
+        return prelievo(iban, importo, "Prelievo");
+    }
+    
+    /**
+     * Effettua un prelievo con descrizione
+     */
+    public boolean prelievo(String iban, double importo, String descrizione) {
         try {
-            bankingService.prelievo(iban, BigDecimal.valueOf(importo));
+            bankingService.prelievo(iban, BigDecimal.valueOf(importo), descrizione);
             
             // Aggiorna i dati locali
             refreshContiData();
+            
+            // Crea notifica per l'utente
+            if (currentUser != null) {
+                notificationService.notificaTransazione(
+                    currentUser.getId(),
+                    descrizione,
+                    importo
+                );
+            }
+            
             return true;
             
         } catch (DatabaseException | PrelievoErratoException e) {
@@ -179,16 +225,117 @@ public class MainController {
      * Effettua una spesa con carta
      */
     public boolean spesaCarta(String iban, double importo) {
+        return spesaCarta(iban, importo, "Spesa con carta");
+    }
+    
+    /**
+     * Effettua una spesa con carta con descrizione
+     */
+    public boolean spesaCarta(String iban, double importo, String descrizione) {
         try {
-            bankingService.spesaCarta(iban, BigDecimal.valueOf(importo));
+            bankingService.spesaCarta(iban, BigDecimal.valueOf(importo), descrizione);
             
             // Aggiorna i dati locali
             refreshContiData();
+            
+            // Crea notifica per l'utente
+            if (currentUser != null) {
+                notificationService.notificaTransazione(
+                    currentUser.getId(),
+                    descrizione,
+                    importo
+                );
+            }
+            
             return true;
             
         } catch (DatabaseException e) {
             System.err.println("Errore nella spesa con carta: " + e.getMessage());
             return false;
+        }
+    }
+    
+    /**
+     * Effettua un bonifico tra due conti
+     */
+    public boolean bonifico(String ibanMittente, String ibanDestinatario, double importo, String descrizione) {
+        try {
+            bankingService.bonifico(ibanMittente, ibanDestinatario, BigDecimal.valueOf(importo), descrizione);
+            
+            // Aggiorna i dati locali
+            refreshContiData();
+            
+            // Crea notifiche per l'utente mittente
+            if (currentUser != null) {
+                // Recupera info sul destinatario per una notifica più informativa
+                Optional<ContoCorrente> contoDestOpt = bankingService.getContoByIban(ibanDestinatario);
+                String beneficiario = "beneficiario";
+                if (contoDestOpt.isPresent() && contoDestOpt.get().getIntestatario() != null) {
+                    beneficiario = contoDestOpt.get().getIntestatario().getNomeCompleto();
+                }
+                
+                notificationService.notificaBonificoInviato(
+                    currentUser.getId(),
+                    beneficiario,
+                    importo
+                );
+                
+                // Se il destinatario è un utente del sistema, notifica anche lui
+                if (contoDestOpt.isPresent() && contoDestOpt.get().getIntestatario() != null && 
+                    contoDestOpt.get().getIntestatario().getUserId() != null) {
+                    
+                    String mittente = currentPersona != null ? 
+                        currentPersona.getNomeCompleto() : currentUser.getUsername();
+                    
+                    notificationService.notificaBonificoRicevuto(
+                        contoDestOpt.get().getIntestatario().getUserId(),
+                        mittente,
+                        importo
+                    );
+                }
+            }
+            
+            return true;
+            
+        } catch (DatabaseException | PrelievoErratoException | VersamentoErratoException e) {
+            System.err.println("Errore nel bonifico: " + e.getMessage());
+            return false;
+        }
+    }
+    
+    /**
+     * Ottiene lo storico delle transazioni di un conto
+     */
+    public List<Transazione> getStoricoTransazioni(String iban) {
+        try {
+            return bankingService.getTransazioniConto(iban);
+        } catch (DatabaseException e) {
+            System.err.println("Errore nel recupero dello storico transazioni: " + e.getMessage());
+            return List.of();
+        }
+    }
+    
+    /**
+     * Ottiene le transazioni di un tipo specifico
+     */
+    public List<Transazione> getTransazioniByTipo(String iban, Transazione.TipoTransazione tipo) {
+        try {
+            return bankingService.getTransazioniContoByTipo(iban, tipo);
+        } catch (DatabaseException e) {
+            System.err.println("Errore nel recupero delle transazioni per tipo: " + e.getMessage());
+            return List.of();
+        }
+    }
+    
+    /**
+     * Ottiene le transazioni in un periodo specifico
+     */
+    public List<Transazione> getTransazioniByPeriodo(String iban, LocalDateTime inizio, LocalDateTime fine) {
+        try {
+            return bankingService.getTransazioniContoByPeriodo(iban, inizio, fine);
+        } catch (DatabaseException e) {
+            System.err.println("Errore nel recupero delle transazioni per periodo: " + e.getMessage());
+            return List.of();
         }
     }
     
@@ -305,5 +452,61 @@ public class MainController {
      */
     public String formatCurrency(double amount) {
         return String.format("€ %.2f", amount);
+    }
+    
+    // === METODI PER GESTIONE TEMA E LINGUA ===
+    
+    /**
+     * Imposta il tema dell'applicazione (chiaro/scuro)
+     */
+    public void setApplicationTheme(boolean darkMode) {
+        if (darkMode) {
+            themeManager.enableDarkMode();
+        } else {
+            themeManager.enableLightMode();
+        }
+    }
+    
+    /**
+     * Verifica se il tema scuro è attivo
+     */
+    public boolean isDarkModeEnabled() {
+        return themeManager.isDarkMode();
+    }
+    
+    /**
+     * Ottiene il ThemeManager
+     */
+    public ThemeManager getThemeManager() {
+        return themeManager;
+    }
+    
+    /**
+     * Imposta la lingua dell'applicazione
+     */
+    public void setUserLanguage(String languageName) {
+        languageManager.setLanguage(languageName);
+    }
+    
+    /**
+     * Ottiene la lingua corrente
+     */
+    public String getCurrentLanguage() {
+        return languageManager.getCurrentLocale().getLanguage().equals("en") ? "English" : "Italiano";
+    }
+    
+    /**
+     * Ottiene il LanguageManager
+     */
+    public LanguageManager getLanguageManager() {
+        return languageManager;
+    }
+    
+    /**
+     * Imposta le preferenze di notifica dell'utente
+     */
+    public void setUserNotificationsEnabled(boolean enabled) {
+        // In una versione completa, questo metodo salverebbe l'impostazione nel database
+        System.out.println("Notifiche email: " + (enabled ? "attivate" : "disattivate") + " per l'utente: " + currentUser.getUsername());
     }
 }

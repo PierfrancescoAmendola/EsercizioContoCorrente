@@ -6,6 +6,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.*;
 import javafx.scene.text.Text;
 import javafx.stage.Stage;
@@ -50,9 +51,23 @@ public class ProfileSetupView {
         // Footer
         VBox footer = createFooter();
         
+        // ScrollPane per permettere lo scroll verticale
+        ScrollPane scrollPane = new ScrollPane();
+        scrollPane.setFitToWidth(true);
+        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
+        
+        // Contenitore interno per il contenuto scrollabile
+        VBox contentContainer = new VBox(20);
+        contentContainer.setAlignment(Pos.CENTER);
+        contentContainer.setPadding(new Insets(20));
+        contentContainer.getChildren().add(profileForm);
+        scrollPane.setContent(contentContainer);
+        
         // Layout
         root.setTop(header);
-        root.setCenter(profileForm);
+        root.setCenter(scrollPane);
         root.setBottom(footer);
         
         // Animazioni

@@ -6,6 +6,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.*;
 import javafx.scene.text.Text;
 import javafx.stage.Stage;
@@ -50,9 +51,23 @@ public class RegisterView {
         // Footer
         VBox footer = createFooter();
         
+        // ScrollPane senza barre di scroll
+        ScrollPane scrollPane = new ScrollPane();
+        scrollPane.setFitToWidth(true);
+        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
+        
+        // Contenitore interno con dimensioni ottimizzate per evitare scrolling
+        VBox contentContainer = new VBox(15);
+        contentContainer.setAlignment(Pos.CENTER);
+        contentContainer.setPadding(new Insets(10));
+        contentContainer.getChildren().add(registerForm);
+        scrollPane.setContent(contentContainer);
+        
         // Layout
         root.setTop(header);
-        root.setCenter(registerForm);
+        root.setCenter(scrollPane);
         root.setBottom(footer);
         
         // Animazioni
@@ -63,9 +78,9 @@ public class RegisterView {
     }
     
     private VBox createHeader() {
-        VBox header = new VBox(15);
+        VBox header = new VBox(10);
         header.setAlignment(Pos.CENTER);
-        header.setPadding(new Insets(30, 0, 20, 0));
+        header.setPadding(new Insets(25, 0, 15, 0));
         
         // Logo
         Text logo = new Text("🍎");
@@ -85,10 +100,10 @@ public class RegisterView {
     }
     
     private VBox createRegisterForm() {
-        VBox form = new VBox(20);
+        VBox form = new VBox(15);
         form.setAlignment(Pos.CENTER);
         form.setMaxWidth(450);
-        form.setPadding(new Insets(40));
+        form.setPadding(new Insets(30));
         form.getStyleClass().add("card");
         
         // Titolo del form
